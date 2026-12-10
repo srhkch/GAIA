@@ -396,6 +396,23 @@ body:has(#bang:not([hidden])) #panel { visibility: hidden; }
   transition: opacity 0.8s ease, color 0.2s ease, border-color 0.2s ease;
 }
 #bang-go.is-shown { opacity: 1; }
+#bang-dr4 {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  top: 63%;
+  margin: 0 -0.42em 0 0;
+  transform: translateX(-50%);
+  color: rgba(232, 232, 232, 0.72);
+  font-size: 0.92rem;
+  font-weight: 500;
+  letter-spacing: 0.42em;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 1.2s ease;
+}
+#bang-dr4.is-shown { opacity: 1; }
+#bang-dr4[hidden] { display: none; }
 #bang-go:hover,
 #bang-go:focus-visible,
 #guide-next:hover,
@@ -569,4 +586,5 @@ footer code { color: #c9c2b6; }
   .guide h2 { font-size: 1.55rem; }
   #guide-body { font-size: 0.98rem; }
   #bang-go { top: 78%; }
+  #bang-dr4 { top: 61%; font-size: 0.82rem; }
 }

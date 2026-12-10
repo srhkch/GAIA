@@ -720,6 +720,7 @@ function easeInOut(t) {
 const bangEl = document.getElementById("bang");
 const bangCanvas = document.getElementById("bang-sky");
 const bangGo = document.getElementById("bang-go");
+const bangDr4 = document.getElementById("bang-dr4");
 const bangCtx = bangCanvas.getContext("2d");
 const bangSparks = Array.from({ length: 460 }, () => ({
   angle: Math.random() * Math.PI * 2,
@@ -760,6 +761,8 @@ function finishBang() {
   bangEl.style.opacity = "";
   bangGo.classList.remove("is-shown");
   bangGo.hidden = true;
+  bangDr4.classList.remove("is-shown");
+  bangDr4.hidden = true;
   bangResting = false;
   bangTrail = [];
   bangCanvas.style.cursor = "";
@@ -862,7 +865,10 @@ function sampleWord(text) {
   off.width = w;
   off.height = h;
   const pen = off.getContext("2d", { willReadFrequently: true });
-  const fontSize = Math.max(52, Math.min(w * 0.16, h * 0.26, 220));
+  const narrow = w <= 720;
+  const fontSize = narrow
+    ? Math.max(78, Math.min(w * 0.24, h * 0.2, 132))
+    : Math.max(52, Math.min(w * 0.16, h * 0.26, 220));
   const draw = (family) => {
     pen.clearRect(0, 0, w, h);
     pen.fillStyle = "#fff";
@@ -870,7 +876,7 @@ function sampleWord(text) {
     pen.textBaseline = "middle";
     const letters = text.split("");
     const widths = letters.map((letter) => pen.measureText(letter).width);
-    const gap = fontSize * 0.18;
+    const gap = fontSize * (narrow ? 0.28 : 0.18);
     const total = widths.reduce((sum, width) => sum + width, 0) + gap * (letters.length - 1);
     let x = (w - total) / 2;
     const y = h * 0.5;
@@ -880,7 +886,8 @@ function sampleWord(text) {
     });
   };
   draw('"Space Grotesk", sans-serif');
-  const step = 3;
+  const step = narrow ? Math.max(9, Math.round(fontSize * 0.11)) : 3;
+  const cap = narrow ? 220 : 880;
   const collect = () => {
     const data = pen.getImageData(0, 0, w, h).data;
     const pts = [];
@@ -896,7 +903,6 @@ function sampleWord(text) {
     draw("sans-serif");
     pts = collect();
   }
-  const cap = 880;
   if (pts.length <= cap) return pts;
   const kept = [];
   const stride = pts.length / cap;
@@ -921,7 +927,7 @@ function buildMotes() {
       lx: letter.x,
       ly: letter.y,
       delay: Math.random() * 0.55,
-      size: 1.15 + Math.random() * 1.35,
+      size: bangCanvas.clientWidth <= 720 ? 1.15 + Math.random() * 0.35 : 1.15 + Math.random() * 1.35,
       litAt: 0,
     };
   });
@@ -958,6 +964,8 @@ function starOnScreen(index, brightest) {
   };
 }
 
+const moteRest = 0.62;
+
 function drawMotes(phase, t) {
   const w = bangCanvas.clientWidth;
   const h = bangCanvas.clientHeight;
@@ -974,15 +982,22 @@ function drawMotes(phase, t) {
       bangCtx.fillStyle = `rgba(7, 7, 7, ${veil})`;
       bangCtx.fillRect(0, 0, w, h);
     }
-  } else {
-    const space = phase === "gather" ? smoothstep(0.08, 0.46, t) : 1;
+  } else if (phase === "gather") {
+    const space = smoothstep(0.08, 0.46, t);
     const tone = Math.round(255 - 248 * space);
     bangCtx.fillStyle = `rgb(${tone}, ${tone}, ${tone})`;
     bangCtx.fillRect(0, 0, w, h);
     bangEl.style.background = "#07090d";
     fieldReveal = 0;
     labelReveal = 0;
-    dotWhite = phase === "gather" ? smoothstep(0.22, 0.46, t) : 1;
+    dotWhite = smoothstep(0.22, 0.46, t);
+  } else {
+    bangCtx.fillStyle = "rgb(7, 7, 7)";
+    bangCtx.fillRect(0, 0, w, h);
+    bangEl.style.background = "#07090d";
+    fieldReveal = 0;
+    labelReveal = 0;
+    dotWhite = 1;
   }
 
   const brightest = stars.reduce((min, star) => Math.min(min, star.g), 20);
@@ -999,15 +1014,15 @@ function drawMotes(phase, t) {
       const eased = easeInOut(trip);
       x = mote.x0 + (mote.lx - mote.x0) * eased;
       y = mote.y0 + (mote.ly - mote.y0) * eased;
-      alpha = born;
+      alpha = born * moteRest;
       const channel = Math.round(14 + 241 * dotWhite);
       rgb = [channel, channel, channel];
-    } else if (phase === "hold") {
+    } else if (phase === "hold" || phase === "subtitle") {
       const glow = moteGlow(mote);
       x = mote.lx;
       y = mote.ly;
       radius = mote.size;
-      alpha = 0.62 + glow * 0.38;
+      alpha = moteRest + glow * (1 - moteRest);
     } else {
       const trip = smoothstep(mote.delay * 0.18, 0.96, t);
       const eased = easeInOut(trip);
@@ -1019,7 +1034,7 @@ function drawMotes(phase, t) {
         radius = mote.size + (home.r - mote.size) * eased;
         const arrived = smoothstep(0.58, 0.96, eased);
         if (starReveal) starReveal[mote.starIndex] = Math.max(starReveal[mote.starIndex] || 0, arrived);
-        alpha = (0.62 + moteGlow(mote) * 0.38) * (1 - smoothstep(0.7, 1, eased));
+        alpha = (moteRest + moteGlow(mote) * (1 - moteRest)) * (1 - smoothstep(0.7, 1, eased));
       } else {
         x = mote.lx;
         y = mote.ly;
@@ -1044,6 +1059,7 @@ function playBang() {
   if (document.fonts && document.fonts.load) document.fonts.load('600 120px "Space Grotesk"');
   const novaMs = 2400;
   const gatherMs = 3800;
+  const dr4Ms = 1900;
   const releaseMs = 3200;
   const started = performance.now();
   const tick = (now) => {
@@ -1063,6 +1079,10 @@ function playBang() {
     } else if (elapsed < novaMs + gatherMs) {
       if (!motes) buildMotes();
       drawMotes("gather", (elapsed - novaMs) / gatherMs);
+    } else if (elapsed < novaMs + gatherMs + dr4Ms) {
+      if (!motes) buildMotes();
+      drawMotes("subtitle", 1);
+      offerDr4();
     } else {
       if (!motes) buildMotes();
       bangResting = true;
@@ -1139,6 +1159,12 @@ function drawShootingStar() {
   bangCtx.restore();
 }
 
+function offerDr4() {
+  if (!bangDr4.hidden) return;
+  bangDr4.hidden = false;
+  requestAnimationFrame(() => bangDr4.classList.add("is-shown"));
+}
+
 function offerStars() {
   if (!bangGo.hidden) return;
   bangCanvas.style.cursor = "none";
@@ -1150,6 +1176,8 @@ function beginStarMove() {
   if (bangReleaseAt || bangEl.hidden || !motes) return;
   bangGo.classList.remove("is-shown");
   bangGo.hidden = true;
+  bangDr4.classList.remove("is-shown");
+  bangDr4.hidden = true;
   bangPointer = null;
   bangResting = false;
   bangTrail = [];
