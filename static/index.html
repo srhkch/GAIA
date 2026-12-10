@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Near</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='2.2' fill='%23f0b56a'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
+  <link href="styles.css" rel="stylesheet" />
+</head>
+<body>
+  <canvas id="sky"></canvas>
+  <div class="veil"></div>
+  <p class="howto">Drag to look around. Click a star.</p>
+
+  <aside id="panel">
+    <header>
+      <p class="kicker"><span class="dot" id="dot"></span> Gaia DR4</p>
+      <h1>Near</h1>
+      <p class="lede">Nearby stars whose distance Gaia measured, drawn around the Sun.</p>
+    </header>
+
+    <p class="hero">
+      <span class="hero-num"><span id="count">–</span> <span class="hero-unit">stars</span></span>
+      <span class="tip" id="status-tip">
+        <button type="button" class="hero-label" id="status" aria-describedby="pc-tip" aria-expanded="false">Waiting on the archive…</button>
+      </span>
+    </p>
+
+    <section id="detail"></section>
+
+    <section>
+      <h2>Named stars</h2>
+      <div class="name-head"><span>Star</span><span>ly</span></div>
+      <ul class="names" id="names"></ul>
+    </section>
+
+    <section class="time">
+      <h2>Year</h2>
+      <div class="time-row">
+        <p class="year" id="year">2017</p>
+        <button type="button" id="play" disabled>Play</button>
+      </div>
+      <input id="when" type="range" min="-30000" max="30000" step="any" value="0" aria-label="Year" />
+      <p class="hint">
+        <span id="year-hint">As Gaia measured them</span>
+        <button type="button" id="home" hidden>Back to 2017</button>
+      </p>
+    </section>
+
+    <p class="warn" id="warn" hidden></p>
+
+    <footer>
+      <p>
+        <a href="https://gea.esac.esa.int/archive/" target="_blank" rel="noreferrer">Gaia DR4</a>
+        catalog, via <a href="https://gaia.aip.de/" target="_blank" rel="noreferrer">Gaia@AIP</a>.
+      </p>
+    </footer>
+  </aside>
+
+  <span class="tip-box" id="pc-tip" role="tooltip">A parsec (pc) is about 3.26 light-years. 12.5 pc is roughly 41 light-years from the Sun.</span>
+
+  <script src="sketch.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
