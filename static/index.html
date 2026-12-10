@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Near</title>
+  <title>GAIA</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='2.2' fill='%23f0b56a'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -18,8 +18,9 @@
   <aside id="panel">
     <header>
       <p class="kicker"><span class="dot" id="dot"></span> Gaia DR4</p>
-      <h1>Near</h1>
+      <h1>GAIA</h1>
       <p class="lede">Nearby stars whose distance Gaia measured, drawn around the Sun.</p>
+      <button type="button" id="guide-open">Guide</button>
     </header>
 
     <p class="hero">
@@ -61,6 +62,25 @@
   </aside>
 
   <span class="tip-box" id="pc-tip" role="tooltip">A parsec (pc) is about 3.26 light-years. 12.5 pc is roughly 41 light-years from the Sun.</span>
+
+  <div id="bang">
+    <canvas id="bang-sky"></canvas>
+    <button type="button" id="bang-go" hidden>See the stars</button>
+  </div>
+
+  <section class="guide" id="guide" role="dialog" aria-labelledby="guide-title" aria-modal="true" hidden>
+    <div class="guide-frame">
+      <div class="guide-copy">
+        <p class="guide-kicker" id="guide-step">1 of 3</p>
+        <h2 id="guide-title">What you're seeing</h2>
+        <p id="guide-body"></p>
+        <div class="guide-row">
+          <button type="button" id="guide-next">Next</button>
+          <button type="button" id="guide-skip">Skip</button>
+        </div>
+      </div>
+    </div>
+  </section>
 
   <script src="sketch.js"></script>
   <script src="app.js"></script>

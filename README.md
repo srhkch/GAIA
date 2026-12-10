@@ -1,4 +1,4 @@
-# Near
+# GAIA
 
 The nearest stars in Gaia DR4, with the Sun at the center. One query to [Gaia@AIP](https://gaia.aip.de/), then a local copy under `cache/`.
 

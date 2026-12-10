@@ -247,7 +247,7 @@ def main() -> None:
         threading.Thread(target=fetch, daemon=True).start()
     ThreadingHTTPServer.allow_reuse_address = True
     server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
-    print(f"Near  http://127.0.0.1:{PORT}", flush=True)
+    print(f"GAIA  http://127.0.0.1:{PORT}", flush=True)
     server.serve_forever()
 
 

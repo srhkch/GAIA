@@ -17,6 +17,9 @@ const warnEl = document.getElementById("warn");
 const camera = { yaw: 0.55, pitch: 0.5, dist: 30 };
 const rings = [2, 5, 10];
 let stars = [];
+let fieldReveal = 1;
+let labelReveal = 1;
+let starReveal = null;
 let year = 0;
 let playing = false;
 let lastTick = 0;
@@ -58,6 +61,11 @@ function colorOf(bpRp) {
     }
   }
   return stops[stops.length - 1][1];
+}
+
+function starRadius(star, at, brightest, h) {
+  const distance = Math.hypot(at.x, at.y, at.z) || 0.2;
+  return radiusOf(star.g, brightest) * Math.min(2.2, 6 / distance) * (h / 1000);
 }
 
 function radiusOf(mag, brightest) {
@@ -123,6 +131,12 @@ function viewOf(p, cam) {
 
 function sceneBox(w, h) {
   const dpr = w / canvas.clientWidth;
+  const bang = document.getElementById("bang");
+  const guide = document.getElementById("guide");
+  const intro = (bang && !bang.hidden) || (guide && !guide.hidden);
+  if (intro) {
+    return { x: w / 2, y: h * 0.3, span: Math.min(w, h) * 0.58 };
+  }
   const panel = document.getElementById("panel").getBoundingClientRect();
   if (window.innerWidth <= 720) {
     const sky = Math.max(160, panel.top) * dpr;
@@ -146,12 +160,7 @@ function project(p, cam, w, h) {
 }
 
 function drawBackdrop(w, h) {
-  const box = sceneBox(w, h);
-  const grd = ctx.createRadialGradient(box.x, box.y, 0, box.x, box.y, box.span * 0.72);
-  grd.addColorStop(0, "#121820");
-  grd.addColorStop(0.45, "#0a0d12");
-  grd.addColorStop(1, "#07090d");
-  ctx.fillStyle = grd;
+  ctx.fillStyle = "#070707";
   ctx.fillRect(0, 0, w, h);
 }
 
@@ -212,7 +221,10 @@ function draw() {
   drawBackdrop(w, h);
   sketchError = "";
   const cam = cameraFrame();
+  ctx.save();
+  ctx.globalAlpha *= fieldReveal;
   drawRings(cam, w, h);
+  ctx.restore();
 
   const brightest = stars.reduce((min, star) => Math.min(min, star.g), 20);
   projected = [];
@@ -221,13 +233,12 @@ function draw() {
     if (!at) continue;
     const on = project(at, cam, w, h);
     if (!on) continue;
-    const distance = Math.hypot(at.x, at.y, at.z) || 0.2;
     projected.push({
       i,
       sx: on.sx,
       sy: on.sy,
       z: on.z,
-      r: radiusOf(stars[i].g, brightest) * Math.min(2.2, 6 / distance) * (h / 1000),
+      r: starRadius(stars[i], at, brightest, h),
       rgb: colorOf(stars[i].bpRp),
       named: Boolean(stars[i].name),
     });
@@ -237,10 +248,12 @@ function draw() {
   ctx.save();
   ctx.globalCompositeOperation = "lighter";
   for (const star of projected) {
+    const shown = starReveal ? starReveal[star.i] || 0 : 1;
+    if (shown < 0.02) continue;
     const [r, g, b] = star.rgb;
     const hot = selected === star.i || hover === star.i;
     const glow = Math.max(5, star.r * (hot ? 7 : 5.4));
-    const alpha = hot ? 0.7 : 0.5;
+    const alpha = (hot ? 0.7 : 0.5) * shown;
     const fade = ctx.createRadialGradient(star.sx, star.sy, 0, star.sx, star.sy, glow);
     fade.addColorStop(0, `rgba(${r},${g},${b},${alpha})`);
     fade.addColorStop(0.22, `rgba(${r},${g},${b},${alpha * 0.28})`);
@@ -253,22 +266,30 @@ function draw() {
   ctx.restore();
 
   for (const star of projected) {
+    const shown = starReveal ? starReveal[star.i] || 0 : 1;
+    if (shown < 0.02) continue;
     const [r, g, b] = star.rgb;
     const hot = selected === star.i || hover === star.i;
     ctx.beginPath();
-    ctx.fillStyle = `rgb(${r},${g},${b})`;
+    ctx.fillStyle = `rgba(${r},${g},${b},${shown})`;
     ctx.arc(star.sx, star.sy, Math.max(0.7, star.r), 0, Math.PI * 2);
     ctx.fill();
     if (hot) {
       ctx.beginPath();
-      ctx.strokeStyle = "rgba(243, 239, 230, 0.85)";
+      ctx.strokeStyle = `rgba(243, 239, 230, ${0.85 * shown})`;
       ctx.lineWidth = Math.max(1, (w / canvas.clientWidth));
       ctx.arc(star.sx, star.sy, star.r + 4 * (w / canvas.clientWidth), 0, Math.PI * 2);
       ctx.stroke();
     }
   }
+  ctx.save();
+  ctx.globalAlpha *= fieldReveal;
   drawSun(cam, w, h);
+  ctx.restore();
+  ctx.save();
+  ctx.globalAlpha *= labelReveal;
   drawLabels(w);
+  ctx.restore();
   warnEl.hidden = !sketchError;
   warnEl.textContent = sketchError;
 }
@@ -444,6 +465,7 @@ playEl.addEventListener("click", () => {
 });
 
 canvas.addEventListener("pointerdown", (event) => {
+  takeCamera();
   dragging = true;
   moved = 0;
   pointer = { x: event.clientX, y: event.clientY };
@@ -536,13 +558,36 @@ document.getElementById("panel").addEventListener("scroll", () => {
 
 canvas.addEventListener("wheel", (event) => {
   event.preventDefault();
+  takeCamera();
   camera.dist = Math.max(2.2, Math.min(40, camera.dist * Math.exp(event.deltaY * 0.001)));
 }, { passive: false });
+
+let turn = null;
+
+function takeCamera() {
+  turn = null;
+}
+
+function turnSky() {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  turn = {
+    start: performance.now(),
+    fromYaw: camera.yaw,
+    toYaw: camera.yaw + 0.9,
+    duration: 1100,
+  };
+}
 
 function frame(now) {
   if (playing) {
     if (lastTick) setYear(year + (now - lastTick) * 2);
     lastTick = now;
+  }
+  if (turn && !dragging) {
+    const u = Math.min(1, (now - turn.start) / turn.duration);
+    const eased = u < 0.5 ? 2 * u * u : 1 - ((-2 * u + 2) ** 2) / 2;
+    camera.yaw = turn.fromYaw + (turn.toYaw - turn.fromYaw) * eased;
+    if (u >= 1) turn = null;
   }
   if (stars.length) draw();
   requestAnimationFrame(frame);
@@ -567,5 +612,533 @@ async function load() {
   setYear(0);
 }
 
+const guideEl = document.getElementById("guide");
+const guideSteps = [
+  {
+    title: "What you're seeing",
+    body: "Gaia is a space telescope. It measured where stars are, and how far away. This is not the whole sky. It is the neighborhood around the Sun, out to about 41 light-years. The Sun is the point in the middle.",
+  },
+  {
+    title: "Looking around",
+    body: "Drag the sky to turn. Scroll to come closer. Click a star, or a name in the list, and you get its distance and how it is moving. The rings sit at 2, 5, and 10 parsecs. A parsec is about 3.26 light-years.",
+  },
+  {
+    title: "The year",
+    body: "2017 is when Gaia measured these stars. Play moves time, and the stars drift the way they really do. Under the slider, Back to 2017 returns you to that measurement.",
+  },
+];
+let guideIndex = 0;
+
+function showGuideStep(index) {
+  guideIndex = index;
+  const step = guideSteps[index];
+  document.getElementById("guide-step").textContent = `${index + 1} of ${guideSteps.length}`;
+  document.getElementById("guide-title").textContent = step.title;
+  document.getElementById("guide-body").textContent = step.body;
+  const next = document.getElementById("guide-next");
+  next.textContent = index === guideSteps.length - 1 ? "Look around" : "Next";
+}
+
+function openGuide() {
+  showGuideStep(0);
+  guideEl.hidden = false;
+}
+
+function closeGuide() {
+  guideEl.hidden = true;
+}
+
+document.getElementById("guide-open").addEventListener("click", openGuide);
+document.getElementById("guide-skip").addEventListener("click", closeGuide);
+document.getElementById("guide-next").addEventListener("click", () => {
+  if (guideIndex >= guideSteps.length - 1) closeGuide();
+  else {
+    showGuideStep(guideIndex + 1);
+    turnSky();
+  }
+});
+function smoothstep(edge0, edge1, value) {
+  const t = Math.min(1, Math.max(0, (value - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+function easeInOut(t) {
+  return t < 0.5 ? 4 * t * t * t : 1 - ((-2 * t + 2) ** 3) / 2;
+}
+
+const bangEl = document.getElementById("bang");
+const bangCanvas = document.getElementById("bang-sky");
+const bangGo = document.getElementById("bang-go");
+const bangCtx = bangCanvas.getContext("2d");
+const bangSparks = Array.from({ length: 460 }, () => ({
+  angle: Math.random() * Math.PI * 2,
+  speed: 0.12 + Math.random() ** 0.42 * 1.45,
+  delay: 0.12 + Math.random() * 0.16,
+  life: 0.55 + Math.random() * 0.4,
+  size: Math.random() < 0.07 ? 2.2 + Math.random() * 3.4 : 0.45 + Math.random() * 1.35,
+  tail: 8 + Math.random() * 52,
+  knot: Math.random() < 0.16,
+}));
+let bangFrame = 0;
+let bangOpened = false;
+let bangReleaseAt = 0;
+let bangPointer = null;
+let bangResting = false;
+let bangTrail = [];
+
+function sizeBang() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  bangCanvas.width = Math.round(bangCanvas.clientWidth * dpr);
+  bangCanvas.height = Math.round(bangCanvas.clientHeight * dpr);
+  bangCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+function revealAfterBang() {
+  if (bangOpened) return;
+  bangOpened = true;
+  openGuide();
+}
+
+function finishBang() {
+  if (bangFrame) cancelAnimationFrame(bangFrame);
+  bangFrame = 0;
+  fieldReveal = 1;
+  labelReveal = 1;
+  starReveal = null;
+  bangEl.style.background = "";
+  bangEl.style.opacity = "";
+  bangGo.classList.remove("is-shown");
+  bangGo.hidden = true;
+  bangResting = false;
+  bangTrail = [];
+  bangCanvas.style.cursor = "";
+  bangEl.hidden = true;
+  revealAfterBang();
+}
+
+function drawBang(t) {
+  const w = bangCanvas.clientWidth;
+  const h = bangCanvas.clientHeight;
+  const cx = w / 2;
+  const cy = h / 2;
+  const reach = Math.hypot(cx, cy);
+  const ignite = smoothstep(0, 0.1, t);
+  const swell = smoothstep(0.16, 0.5, t);
+  const wash = smoothstep(0.52, 0.72, t);
+
+  bangCtx.clearRect(0, 0, w, h);
+  bangCtx.fillStyle = "#07090d";
+  bangCtx.fillRect(0, 0, w, h);
+
+  [0.2, 0.32, 0.44].forEach((start, index) => {
+    const shellT = smoothstep(start, start + 0.36, t);
+    if (shellT <= 0 || shellT >= 1 || wash > 0.9) return;
+    const radius = (0.05 + shellT * (0.78 + index * 0.14)) * reach;
+    const alpha = (1 - shellT) * (0.2 - index * 0.04) * (1 - wash);
+    const shell = bangCtx.createRadialGradient(cx, cy, radius * 0.78, cx, cy, radius);
+    shell.addColorStop(0, "rgba(255, 255, 255, 0)");
+    shell.addColorStop(0.78, `rgba(232, 242, 255, ${alpha})`);
+    shell.addColorStop(1, "rgba(255, 244, 220, 0)");
+    bangCtx.fillStyle = shell;
+    bangCtx.beginPath();
+    bangCtx.arc(cx, cy, radius, 0, Math.PI * 2);
+    bangCtx.fill();
+  });
+
+  bangSparks.forEach((spark) => {
+    const age = t - spark.delay;
+    if (age <= 0) return;
+    const fade = Math.max(0, 1 - age / spark.life) * (1 - wash);
+    if (fade <= 0) return;
+    const dist = spark.speed * Math.pow(age / 0.45, 0.62) * reach;
+    const x = cx + Math.cos(spark.angle) * dist;
+    const y = cy + Math.sin(spark.angle) * dist;
+    const tail = Math.min(spark.tail * (0.4 + age * 2.2), dist);
+    bangCtx.strokeStyle = `rgba(255, 255, 255, ${fade})`;
+    bangCtx.lineWidth = spark.size;
+    bangCtx.lineCap = "round";
+    bangCtx.beginPath();
+    bangCtx.moveTo(x, y);
+    bangCtx.lineTo(x - Math.cos(spark.angle) * tail, y - Math.sin(spark.angle) * tail);
+    bangCtx.stroke();
+    if (!spark.knot) return;
+    bangCtx.fillStyle = `rgba(255, 250, 240, ${fade})`;
+    bangCtx.beginPath();
+    bangCtx.arc(x, y, spark.size * 1.35, 0, Math.PI * 2);
+    bangCtx.fill();
+  });
+
+  const coreR = (1.6 + swell * 22) * (Math.min(w, h) / 800);
+  const glowR = Math.max(8, coreR * (7 + swell * 14));
+  const glow = bangCtx.createRadialGradient(cx, cy, 0, cx, cy, glowR);
+  glow.addColorStop(0, `rgba(255, 255, 255, ${ignite})`);
+  glow.addColorStop(0.12, `rgba(226, 238, 255, ${0.9 * ignite * (1 - wash * 0.35)})`);
+  glow.addColorStop(0.4, `rgba(255, 236, 206, ${0.22 * swell * (1 - wash)})`);
+  glow.addColorStop(1, "rgba(255, 255, 255, 0)");
+  bangCtx.fillStyle = glow;
+  bangCtx.beginPath();
+  bangCtx.arc(cx, cy, glowR, 0, Math.PI * 2);
+  bangCtx.fill();
+  bangCtx.fillStyle = `rgba(255, 255, 255, ${ignite})`;
+  bangCtx.beginPath();
+  bangCtx.arc(cx, cy, Math.max(0.8, coreR * 0.28), 0, Math.PI * 2);
+  bangCtx.fill();
+
+  if (wash > 0) {
+    const floodR = Math.max(2, wash * reach * 1.45);
+    const flood = bangCtx.createRadialGradient(cx, cy, 0, cx, cy, floodR);
+    flood.addColorStop(0, `rgba(255, 255, 255, ${Math.min(1, wash * 1.35)})`);
+    flood.addColorStop(0.5, `rgba(255, 255, 255, ${wash * 0.95})`);
+    flood.addColorStop(1, "rgba(255, 255, 255, 0)");
+    bangCtx.fillStyle = flood;
+    bangCtx.beginPath();
+    bangCtx.arc(cx, cy, floodR, 0, Math.PI * 2);
+    bangCtx.fill();
+    if (wash > 0.78) {
+      bangCtx.fillStyle = `rgba(255, 255, 255, ${smoothstep(0.78, 0.94, wash)})`;
+      bangCtx.fillRect(0, 0, w, h);
+    }
+  }
+}
+
+let motes = null;
+let starsAssigned = false;
+
+function sampleWord(text) {
+  const w = Math.max(2, Math.round(bangCanvas.clientWidth));
+  const h = Math.max(2, Math.round(bangCanvas.clientHeight));
+  const off = document.createElement("canvas");
+  off.width = w;
+  off.height = h;
+  const pen = off.getContext("2d", { willReadFrequently: true });
+  const fontSize = Math.max(84, Math.min(w * 0.2, h * 0.36));
+  const draw = (family) => {
+    pen.clearRect(0, 0, w, h);
+    pen.fillStyle = "#fff";
+    pen.font = `600 ${fontSize}px ${family}`;
+    pen.textBaseline = "middle";
+    const letters = text.split("");
+    const widths = letters.map((letter) => pen.measureText(letter).width);
+    const gap = fontSize * 0.18;
+    const total = widths.reduce((sum, width) => sum + width, 0) + gap * (letters.length - 1);
+    let x = (w - total) / 2;
+    const y = h * 0.5;
+    letters.forEach((letter, index) => {
+      pen.fillText(letter, x, y);
+      x += widths[index] + gap;
+    });
+  };
+  draw('"Space Grotesk", sans-serif');
+  const step = 3;
+  const collect = () => {
+    const data = pen.getImageData(0, 0, w, h).data;
+    const pts = [];
+    for (let y = 0; y < h; y += step) {
+      for (let x = 0; x < w; x += step) {
+        if (data[(y * w + x) * 4 + 3] > 150) pts.push({ x, y });
+      }
+    }
+    return pts;
+  };
+  let pts = collect();
+  if (pts.length < 40) {
+    draw("sans-serif");
+    pts = collect();
+  }
+  const cap = 880;
+  if (pts.length <= cap) return pts;
+  const kept = [];
+  const stride = pts.length / cap;
+  for (let i = 0; i < cap; i += 1) kept.push(pts[Math.floor(i * stride)]);
+  return kept;
+}
+
+function buildMotes() {
+  const letters = sampleWord("GAIA");
+  const w = bangCanvas.clientWidth;
+  const h = bangCanvas.clientHeight;
+  const cx = w / 2;
+  const cy = h / 2;
+  starsAssigned = false;
+  motes = letters.map((letter) => {
+    const fromCenter = Math.random() < 0.78;
+    const angle = Math.random() * Math.PI * 2;
+    const reach = Math.hypot(cx, cy) * (0.02 + Math.random() * 0.2);
+    return {
+      x0: fromCenter ? cx + Math.cos(angle) * reach : Math.random() * w,
+      y0: fromCenter ? cy + Math.sin(angle) * reach : Math.random() * h,
+      lx: letter.x,
+      ly: letter.y,
+      delay: Math.random() * 0.55,
+      size: 1.15 + Math.random() * 1.35,
+      litAt: 0,
+    };
+  });
+}
+
+function assignStars() {
+  if (starsAssigned || !motes || !stars.length) return;
+  const order = motes.map((_, index) => index);
+  for (let i = order.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  order.forEach((moteIndex, nth) => {
+    motes[moteIndex].starIndex = nth % stars.length;
+  });
+  starReveal = new Array(stars.length).fill(0);
+  starsAssigned = true;
+}
+
+function starOnScreen(index, brightest) {
+  const star = stars[index];
+  const at = place(star);
+  if (!at) return null;
+  const w = canvas.width;
+  const h = canvas.height;
+  const on = project(at, cameraFrame(), w, h);
+  if (!on) return null;
+  const dpr = w / canvas.clientWidth || 1;
+  return {
+    x: on.sx / dpr,
+    y: on.sy / dpr,
+    rgb: colorOf(star.bpRp),
+    r: Math.max(0.8, starRadius(star, at, brightest, h) / dpr),
+  };
+}
+
+function drawMotes(phase, t) {
+  const w = bangCanvas.clientWidth;
+  const h = bangCanvas.clientHeight;
+  bangCtx.clearRect(0, 0, w, h);
+  bangEl.style.opacity = "1";
+
+  let dotWhite = 1;
+  if (phase === "release") {
+    const veil = 1 - smoothstep(0.08, 0.7, t);
+    fieldReveal = smoothstep(0.22, 0.78, t);
+    labelReveal = smoothstep(0.62, 0.96, t);
+    bangEl.style.background = "transparent";
+    if (veil > 0.015) {
+      bangCtx.fillStyle = `rgba(7, 7, 7, ${veil})`;
+      bangCtx.fillRect(0, 0, w, h);
+    }
+  } else {
+    const space = phase === "gather" ? smoothstep(0.08, 0.46, t) : 1;
+    const tone = Math.round(255 - 248 * space);
+    bangCtx.fillStyle = `rgb(${tone}, ${tone}, ${tone})`;
+    bangCtx.fillRect(0, 0, w, h);
+    bangEl.style.background = "#07090d";
+    fieldReveal = 0;
+    labelReveal = 0;
+    dotWhite = phase === "gather" ? smoothstep(0.22, 0.46, t) : 1;
+  }
+
+  const brightest = stars.reduce((min, star) => Math.min(min, star.g), 20);
+  if (phase === "hold") lightMotes(performance.now());
+  motes.forEach((mote) => {
+    let x;
+    let y;
+    let alpha = 1;
+    let rgb = [255, 255, 255];
+    let radius = mote.size;
+    if (phase === "gather") {
+      const born = smoothstep(mote.delay, mote.delay + 0.18, t);
+      const trip = smoothstep(mote.delay * 0.42, 0.98, t);
+      const eased = easeInOut(trip);
+      x = mote.x0 + (mote.lx - mote.x0) * eased;
+      y = mote.y0 + (mote.ly - mote.y0) * eased;
+      alpha = born;
+      const channel = Math.round(14 + 241 * dotWhite);
+      rgb = [channel, channel, channel];
+    } else if (phase === "hold") {
+      const glow = moteGlow(mote);
+      x = mote.lx;
+      y = mote.ly;
+      radius = mote.size;
+      alpha = 0.62 + glow * 0.38;
+    } else {
+      const trip = smoothstep(mote.delay * 0.18, 0.96, t);
+      const eased = easeInOut(trip);
+      const home = mote.starIndex == null ? null : starOnScreen(mote.starIndex, brightest);
+      if (home) {
+        x = mote.lx + (home.x - mote.lx) * eased;
+        y = mote.ly + (home.y - mote.ly) * eased;
+        rgb = home.rgb.map((channel) => Math.round(255 + (channel - 255) * eased));
+        radius = mote.size + (home.r - mote.size) * eased;
+        const arrived = smoothstep(0.58, 0.96, eased);
+        if (starReveal) starReveal[mote.starIndex] = Math.max(starReveal[mote.starIndex] || 0, arrived);
+        alpha = (0.62 + moteGlow(mote) * 0.38) * (1 - smoothstep(0.7, 1, eased));
+      } else {
+        x = mote.lx;
+        y = mote.ly;
+        alpha = 1 - eased;
+      }
+    }
+    if (alpha <= 0.02) return;
+    bangCtx.fillStyle = `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${alpha})`;
+    bangCtx.beginPath();
+    bangCtx.arc(x, y, Math.max(0.4, radius), 0, Math.PI * 2);
+    bangCtx.fill();
+  });
+  if (phase === "hold") drawShootingStar();
+}
+
+function playBang() {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    finishBang();
+    return;
+  }
+  sizeBang();
+  if (document.fonts && document.fonts.load) document.fonts.load('600 120px "Space Grotesk"');
+  const novaMs = 2400;
+  const gatherMs = 3800;
+  const releaseMs = 3200;
+  const started = performance.now();
+  const tick = (now) => {
+    if (bangEl.hidden) return;
+    const elapsed = now - started;
+    if (bangReleaseAt) {
+      const rt = (now - bangReleaseAt) / releaseMs;
+      if (!starsAssigned) assignStars();
+      drawMotes("release", Math.min(1, Math.max(0, rt)));
+      if (rt >= 1) {
+        finishBang();
+        return;
+      }
+    } else if (elapsed < novaMs) {
+      drawBang(elapsed / novaMs);
+      bangEl.style.opacity = "1";
+    } else if (elapsed < novaMs + gatherMs) {
+      if (!motes) buildMotes();
+      drawMotes("gather", (elapsed - novaMs) / gatherMs);
+    } else {
+      if (!motes) buildMotes();
+      bangResting = true;
+      drawMotes("hold", 1);
+      if (stars.length) offerStars();
+    }
+    bangFrame = requestAnimationFrame(tick);
+  };
+  bangFrame = requestAnimationFrame(tick);
+}
+
+function moteGlow(mote) {
+  if (!mote.litAt) return 0;
+  const age = performance.now() - mote.litAt;
+  if (age >= 3000) return 0;
+  return 1 - smoothstep(800, 3000, age);
+}
+
+function lightMotes(now) {
+  const reach = 11;
+  const reach2 = reach * reach;
+  const samples = [];
+  for (let i = 0; i < bangTrail.length; i += 1) {
+    const point = bangTrail[i];
+    if (now - point.t > 90) continue;
+    samples.push(point);
+    const prev = bangTrail[i - 1];
+    if (!prev) continue;
+    const dist = Math.hypot(point.x - prev.x, point.y - prev.y);
+    const steps = Math.ceil(dist / 10);
+    for (let step = 1; step < steps; step += 1) {
+      const u = step / steps;
+      samples.push({
+        x: prev.x + (point.x - prev.x) * u,
+        y: prev.y + (point.y - prev.y) * u,
+      });
+    }
+  }
+  if (!samples.length) return;
+  motes.forEach((mote) => {
+    for (let i = 0; i < samples.length; i += 1) {
+      const dx = mote.lx - samples[i].x;
+      const dy = mote.ly - samples[i].y;
+      if (dx * dx + dy * dy > reach2) continue;
+      mote.litAt = now;
+      break;
+    }
+  });
+}
+
+function drawShootingStar() {
+  const now = performance.now();
+  bangTrail = bangTrail.filter((point) => now - point.t < 320);
+  if (bangTrail.length < 1) return;
+  bangCtx.save();
+  bangCtx.lineCap = "round";
+  for (let i = 1; i < bangTrail.length; i += 1) {
+    const prev = bangTrail[i - 1];
+    const point = bangTrail[i];
+    const life = 1 - (now - point.t) / 320;
+    if (life <= 0) continue;
+    bangCtx.strokeStyle = `rgba(255, 255, 255, ${life * 0.75})`;
+    bangCtx.lineWidth = 0.7 + life * 0.9;
+    bangCtx.beginPath();
+    bangCtx.moveTo(prev.x, prev.y);
+    bangCtx.lineTo(point.x, point.y);
+    bangCtx.stroke();
+  }
+  const head = bangTrail[bangTrail.length - 1];
+  bangCtx.fillStyle = "rgba(255, 255, 255, 0.95)";
+  bangCtx.beginPath();
+  bangCtx.arc(head.x, head.y, 1.6, 0, Math.PI * 2);
+  bangCtx.fill();
+  bangCtx.restore();
+}
+
+function offerStars() {
+  if (!bangGo.hidden) return;
+  bangCanvas.style.cursor = "none";
+  bangGo.hidden = false;
+  requestAnimationFrame(() => bangGo.classList.add("is-shown"));
+}
+
+function beginStarMove() {
+  if (bangReleaseAt || bangEl.hidden || !motes) return;
+  bangGo.classList.remove("is-shown");
+  bangGo.hidden = true;
+  bangPointer = null;
+  bangResting = false;
+  bangTrail = [];
+  bangCanvas.style.cursor = "";
+  assignStars();
+  bangReleaseAt = performance.now();
+}
+
+bangGo.addEventListener("click", (event) => {
+  event.stopPropagation();
+  beginStarMove();
+});
+bangCanvas.addEventListener("pointermove", (event) => {
+  if (!bangResting || bangReleaseAt || bangEl.hidden) return;
+  const rect = bangCanvas.getBoundingClientRect();
+  const point = {
+    x: event.clientX - rect.left,
+    y: event.clientY - rect.top,
+    t: performance.now(),
+  };
+  bangPointer = point;
+  bangTrail.push(point);
+  if (bangTrail.length > 40) bangTrail.shift();
+});
+bangCanvas.addEventListener("pointerleave", () => {
+  bangPointer = null;
+});
+window.addEventListener("resize", () => {
+  if (!bangEl.hidden) sizeBang();
+});
+
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  if (!bangEl.hidden) {
+    finishBang();
+    return;
+  }
+  if (!guideEl.hidden) closeGuide();
+});
+
+playBang();
 load();
 requestAnimationFrame(frame);
