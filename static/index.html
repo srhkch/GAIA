@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>GAIA</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='2.2' fill='%23f0b56a'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -13,9 +13,13 @@
 <body>
   <canvas id="sky"></canvas>
   <div class="veil"></div>
-  <p class="howto">Drag to look around. Click a star.</p>
+  <p class="howto"><span class="howto-wide">Drag to look around. Click a star.</span><span class="howto-narrow">Drag to look around. Tap a star.</span></p>
 
   <aside id="panel">
+    <button type="button" id="sheet-toggle" aria-expanded="false" aria-controls="panel">
+      <span class="sheet-title">GAIA</span>
+      <span id="sheet-count">Stars</span>
+    </button>
     <header>
       <p class="kicker"><span class="dot" id="dot"></span> Gaia DR4</p>
       <h1>GAIA</h1>

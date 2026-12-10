@@ -188,7 +188,8 @@ function drawRings(cam, w, h) {
       if (!label || on.sx < label.sx) label = on;
     }
     ctx.stroke();
-    if (label) ctx.fillText(`${radius} pc`, label.sx + 8 * dpr, label.sy - 6 * dpr);
+    const sheetOpen = window.innerWidth <= 720 && document.getElementById("panel").classList.contains("is-open");
+    if (label && !sheetOpen) ctx.fillText(`${radius} pc`, label.sx + 8 * dpr, label.sy - 6 * dpr);
   }
   ctx.restore();
 }
@@ -399,6 +400,7 @@ function formatYear(offset) {
 
 function showDetail(index) {
   markSelected();
+  if (index >= 0 && stars[index] && window.innerWidth <= 720) openSheet();
   if (index < 0 || !stars[index]) {
     detailEl.innerHTML = "";
     return;
@@ -420,11 +422,18 @@ function showDetail(index) {
     <p class="sid"><span>Gaia source</span>${esc(star.id)}</p>`;
 }
 
+nameList.addEventListener("pointerdown", (event) => {
+  if (event.target.closest("button")) event.preventDefault();
+});
+
 nameList.addEventListener("click", (event) => {
   const button = event.target.closest("button");
   if (!button) return;
   selected = Number(button.dataset.i);
   showDetail(selected);
+  if (window.innerWidth <= 720 && detailEl.innerHTML) {
+    detailEl.scrollIntoView({ block: "nearest" });
+  }
 });
 
 function setYear(next) {
@@ -464,15 +473,38 @@ playEl.addEventListener("click", () => {
   setYear(year);
 });
 
+const pointers = new Map();
+let pinchDist = 0;
+
+function pointerGap() {
+  const pts = [...pointers.values()];
+  if (pts.length < 2) return 0;
+  return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+}
+
 canvas.addEventListener("pointerdown", (event) => {
   takeCamera();
-  dragging = true;
+  pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  dragging = pointers.size === 1;
   moved = 0;
   pointer = { x: event.clientX, y: event.clientY };
+  pinchDist = pointerGap();
   canvas.setPointerCapture(event.pointerId);
 });
 
 canvas.addEventListener("pointermove", (event) => {
+  if (pointers.has(event.pointerId)) {
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  }
+  if (pointers.size >= 2 && pinchDist > 0) {
+    const gap = pointerGap();
+    if (gap > 0) {
+      camera.dist = Math.max(2.2, Math.min(40, camera.dist * (pinchDist / gap)));
+      pinchDist = gap;
+      moved = 20;
+    }
+    return;
+  }
   const rect = canvas.getBoundingClientRect();
   const x = event.clientX - rect.left;
   const y = event.clientY - rect.top;
@@ -493,16 +525,20 @@ canvas.addEventListener("pointermove", (event) => {
 });
 
 canvas.addEventListener("pointerup", (event) => {
-  dragging = false;
-  if (moved < 5) {
+  pointers.delete(event.pointerId);
+  dragging = pointers.size === 1;
+  pinchDist = pointerGap();
+  if (moved < 5 && pointers.size === 0) {
     const rect = canvas.getBoundingClientRect();
     selected = nearest(event.clientX - rect.left, event.clientY - rect.top);
     showDetail(selected);
   }
 });
 
-canvas.addEventListener("pointercancel", () => {
+canvas.addEventListener("pointercancel", (event) => {
+  pointers.delete(event.pointerId);
   dragging = false;
+  pinchDist = 0;
 });
 
 function placeTip() {
@@ -604,6 +640,7 @@ async function load() {
   }
   stars = data.stars;
   countEl.textContent = nf0.format(stars.length);
+  document.getElementById("sheet-count").textContent = `${nf0.format(stars.length)} stars`;
   statusEl.textContent = "within 12.5 pc";
   statusTip.classList.add("ready");
   dotEl.className = "dot live";
@@ -621,10 +658,12 @@ const guideSteps = [
   {
     title: "Looking around",
     body: "Drag the sky to turn. Scroll to come closer. Click a star, or a name in the list, and you get its distance and how it is moving. The rings sit at 2, 5, and 10 parsecs. A parsec is about 3.26 light-years.",
+    narrow: "Drag the sky to turn. Pinch to come closer. Tap a star, or a name in the list, and you get its distance and how it is moving. The rings sit at 2, 5, and 10 parsecs. A parsec is about 3.26 light-years.",
   },
   {
     title: "The year",
     body: "2017 is when Gaia measured these stars. Play moves time, and the stars drift the way they really do. Under the slider, Back to 2017 returns you to that measurement.",
+    narrow: "2017 is when Gaia measured these stars. Open GAIA at the bottom of the screen. Play moves time, and the stars drift the way they really do. Back to 2017 returns you to that measurement.",
   },
 ];
 let guideIndex = 0;
@@ -634,7 +673,8 @@ function showGuideStep(index) {
   const step = guideSteps[index];
   document.getElementById("guide-step").textContent = `${index + 1} of ${guideSteps.length}`;
   document.getElementById("guide-title").textContent = step.title;
-  document.getElementById("guide-body").textContent = step.body;
+  const narrow = window.innerWidth <= 720 && step.narrow;
+  document.getElementById("guide-body").textContent = narrow ? step.narrow : step.body;
   const next = document.getElementById("guide-next");
   next.textContent = index === guideSteps.length - 1 ? "Look around" : "Next";
 }
@@ -647,6 +687,17 @@ function openGuide() {
 function closeGuide() {
   guideEl.hidden = true;
 }
+
+function openSheet() {
+  document.getElementById("panel").classList.add("is-open");
+  document.getElementById("sheet-toggle").setAttribute("aria-expanded", "true");
+}
+
+document.getElementById("sheet-toggle").addEventListener("click", () => {
+  const panelEl = document.getElementById("panel");
+  const open = panelEl.classList.toggle("is-open");
+  document.getElementById("sheet-toggle").setAttribute("aria-expanded", open ? "true" : "false");
+});
 
 document.getElementById("guide-open").addEventListener("click", openGuide);
 document.getElementById("guide-skip").addEventListener("click", closeGuide);
@@ -811,7 +862,7 @@ function sampleWord(text) {
   off.width = w;
   off.height = h;
   const pen = off.getContext("2d", { willReadFrequently: true });
-  const fontSize = Math.max(84, Math.min(w * 0.2, h * 0.36));
+  const fontSize = Math.max(52, Math.min(w * 0.16, h * 0.26, 220));
   const draw = (family) => {
     pen.clearRect(0, 0, w, h);
     pen.fillStyle = "#fff";
