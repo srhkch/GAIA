@@ -6,7 +6,7 @@
   --line: rgba(190, 214, 240, 0.16);
   --amber: #9ec8ff;
   --alert: #ff5a5a;
-  --bg: #07090d;
+  --bg: #070707;
   --sans: "Space Grotesk", "Avenir Next", sans-serif;
   --mono: "Space Mono", ui-monospace, monospace;
   --panel-w: 22.5rem;
@@ -427,7 +427,6 @@ body:has(#bang:not([hidden])) #panel { visibility: hidden; }
   z-index: 8;
   inset: 0;
   display: flex;
-  padding: 0.9rem;
   pointer-events: none;
 }
 .guide[hidden] { display: none; }
@@ -439,13 +438,25 @@ body:has(#bang:not([hidden])) #panel { visibility: hidden; }
   justify-content: flex-end;
   padding: 1.25rem 1.5rem 2.4rem;
   background: transparent;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 0;
   pointer-events: none;
 }
 .guide-copy {
   width: min(34rem, 100%);
   pointer-events: auto;
   text-align: center;
+  opacity: 0;
+}
+.guide-copy.is-emerging {
+  animation: guide-emerge 2.4s linear forwards;
+}
+@keyframes guide-emerge {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .guide-copy { opacity: 1; }
+  .guide-copy.is-emerging { animation: none; }
 }
 .guide-kicker {
   margin: 0;
@@ -581,8 +592,7 @@ footer code { color: #c9c2b6; }
   #panel h1 { display: none; }
   .names { max-height: none; }
 
-  .guide { padding: 0.7rem; }
-  .guide-frame { align-items: center; padding: 1rem 1rem 1.4rem; }
+  .guide-frame { align-items: center; padding: 1rem 1rem 1.6rem; }
   .guide h2 { font-size: 1.55rem; }
   #guide-body { font-size: 0.98rem; }
   #bang-go { top: 78%; }

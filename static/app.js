@@ -653,7 +653,7 @@ const guideEl = document.getElementById("guide");
 const guideSteps = [
   {
     title: "What you're seeing",
-    body: "Gaia is a space telescope. It measured where stars are, and how far away. This is not the whole sky. It is the neighborhood around the Sun, out to about 41 light-years. The Sun is the point in the middle.",
+    body: "Gaia is a space telescope. It measured where stars are, and how far away. This is the neighborhood around the Sun, out to about 41 light-years. The Sun is the point in the middle.",
   },
   {
     title: "Looking around",
@@ -677,6 +677,10 @@ function showGuideStep(index) {
   document.getElementById("guide-body").textContent = narrow ? step.narrow : step.body;
   const next = document.getElementById("guide-next");
   next.textContent = index === guideSteps.length - 1 ? "Look around" : "Next";
+  const copy = document.querySelector(".guide-copy");
+  copy.classList.remove("is-emerging");
+  void copy.offsetWidth;
+  copy.classList.add("is-emerging");
 }
 
 function openGuide() {
@@ -867,7 +871,7 @@ function sampleWord(text) {
   const pen = off.getContext("2d", { willReadFrequently: true });
   const narrow = w <= 720;
   const fontSize = narrow
-    ? Math.max(78, Math.min(w * 0.24, h * 0.2, 132))
+    ? Math.max(86, Math.min(w * 0.28, h * 0.22, 148))
     : Math.max(52, Math.min(w * 0.16, h * 0.26, 220));
   const draw = (family) => {
     pen.clearRect(0, 0, w, h);
@@ -876,7 +880,7 @@ function sampleWord(text) {
     pen.textBaseline = "middle";
     const letters = text.split("");
     const widths = letters.map((letter) => pen.measureText(letter).width);
-    const gap = fontSize * (narrow ? 0.28 : 0.18);
+    const gap = fontSize * (narrow ? 0.2 : 0.18);
     const total = widths.reduce((sum, width) => sum + width, 0) + gap * (letters.length - 1);
     let x = (w - total) / 2;
     const y = h * 0.5;
@@ -886,14 +890,15 @@ function sampleWord(text) {
     });
   };
   draw('"Space Grotesk", sans-serif');
-  const step = narrow ? Math.max(9, Math.round(fontSize * 0.11)) : 3;
-  const cap = narrow ? 220 : 880;
+  const step = narrow ? 2 : 3;
+  const cap = 880;
   const collect = () => {
     const data = pen.getImageData(0, 0, w, h).data;
     const pts = [];
+    const ink = narrow ? 64 : 150;
     for (let y = 0; y < h; y += step) {
       for (let x = 0; x < w; x += step) {
-        if (data[(y * w + x) * 4 + 3] > 150) pts.push({ x, y });
+        if (data[(y * w + x) * 4 + 3] > ink) pts.push({ x, y });
       }
     }
     return pts;
@@ -903,10 +908,38 @@ function sampleWord(text) {
     draw("sans-serif");
     pts = collect();
   }
+  if (narrow) return spacePoints(pts, 3.5);
   if (pts.length <= cap) return pts;
   const kept = [];
   const stride = pts.length / cap;
   for (let i = 0; i < cap; i += 1) kept.push(pts[Math.floor(i * stride)]);
+  return kept;
+}
+
+function spacePoints(pts, minDist) {
+  const grid = new Map();
+  const kept = [];
+  const min2 = minDist * minDist;
+  pts.forEach((p) => {
+    const cx = Math.floor(p.x / minDist);
+    const cy = Math.floor(p.y / minDist);
+    for (let oy = -1; oy <= 1; oy += 1) {
+      for (let ox = -1; ox <= 1; ox += 1) {
+        const bucket = grid.get(`${cx + ox}:${cy + oy}`);
+        if (!bucket) continue;
+        for (let i = 0; i < bucket.length; i += 1) {
+          const dx = bucket[i].x - p.x;
+          const dy = bucket[i].y - p.y;
+          if (dx * dx + dy * dy < min2) return;
+        }
+      }
+    }
+    kept.push(p);
+    const key = `${cx}:${cy}`;
+    const bucket = grid.get(key);
+    if (bucket) bucket.push(p);
+    else grid.set(key, [p]);
+  });
   return kept;
 }
 
@@ -927,7 +960,7 @@ function buildMotes() {
       lx: letter.x,
       ly: letter.y,
       delay: Math.random() * 0.55,
-      size: bangCanvas.clientWidth <= 720 ? 1.15 + Math.random() * 0.35 : 1.15 + Math.random() * 1.35,
+      size: bangCanvas.clientWidth <= 720 ? 1.05 + Math.random() * 0.28 : 1.15 + Math.random() * 1.35,
       litAt: 0,
     };
   });
